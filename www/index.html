@@ -157,14 +157,13 @@
     'Cuando estés listo, presiona el botón rojo. La grabación comienza después de la cuenta regresiva.';
 
   const WORDS_PER_MINUTE = 140;
-  const CHUNK_BYTES = 768 * 1024;
+  const CHUNK_BYTES = 512 * 1024;
   const MIME_CANDIDATES = [
-    'video/mp4;codecs=h264,aac',
-    'video/mp4;codecs=avc1,mp4a.40.2',
-    'video/mp4',
-    'video/webm;codecs=h264,opus',
     'video/webm;codecs=vp8,opus',
-    'video/webm'
+    'video/webm;codecs=h264,opus',
+    'video/webm',
+    'video/mp4;codecs=h264,aac',
+    'video/mp4'
   ];
 
   const store = {
@@ -267,15 +266,12 @@
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Este dispositivo no permite usar la cámara.');
       const media = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
+        video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
       });
       if (request !== cameraRequest) return media.getTracks().forEach((t) => t.stop());
       stream = media;
       preview.srcObject = stream;
-      stream.getTracks().forEach((t) => t.addEventListener('ended', () => {
-        if (stream === media) { stopRecording(); showCameraError('La cámara o el micrófono se desconectaron.'); }
-      }));
       preview.play().catch(() => {});
       $('recordBtn').disabled = false;
     } catch (error) {
@@ -308,10 +304,9 @@
     const supported = MIME_CANDIDATES.filter((m) => MediaRecorder.isTypeSupported(m));
     for (const mimeType of [...supported, '']) {
       try {
-        const options = { videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 128_000 };
+        const options = { videoBitsPerSecond: 4_500_000, audioBitsPerSecond: 128_000 };
         if (mimeType) options.mimeType = mimeType;
         const candidate = new MediaRecorder(stream, options);
-        candidate.start();
         return candidate;
       } catch (error) {
         console.warn('Códec no disponible', mimeType, error);
@@ -352,9 +347,14 @@
     } catch (error) {
       return toast(error.message);
     }
-    recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-    recorder.onerror = () => { toast('Error de grabación; se conserva lo grabado.'); stopRecording(); };
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) chunks.push(e.data);
+    };
+    recorder.onerror = (e) => {
+      console.error('Recorder error:', e);
+    };
     recorder.onstop = finishRecording;
+    recorder.start(250);
     setState('recording');
     startedAt = Date.now();
     $('timer').textContent = '00:00';
@@ -368,26 +368,58 @@
     if (state !== 'recording') return;
     setState('stopping');
     setPlaying(false);
-    if (recorder.state !== 'inactive') recorder.stop();
+    if (recorder && recorder.state !== 'inactive') {
+      try { recorder.requestData(); } catch {}
+      recorder.stop();
+    }
   }
 
-  function finishRecording() {
+  // Repara la duración en el encabezado EBML de WebM para que Android/WhatsApp no corten el video
+  async function fixWebmDuration(blob, durationMs) {
+    if (!blob.type.includes('webm')) return blob;
+    try {
+      const buffer = await blob.arrayBuffer();
+      const view = new DataView(buffer);
+      const bytes = new Uint8Array(buffer);
+      // Buscar ID de Duration en EBML: 0x44 0x89
+      for (let i = 0; i < Math.min(bytes.length - 12, 4096); i++) {
+        if (bytes[i] === 0x44 && bytes[i + 1] === 0x89) {
+          const sizeByte = bytes[i + 2];
+          if (sizeByte === 0x88) { // Float64
+            view.setFloat64(i + 3, durationMs, false);
+            return new Blob([buffer], { type: blob.type });
+          } else if (sizeByte === 0x84) { // Float32
+            view.setFloat32(i + 3, durationMs, false);
+            return new Blob([buffer], { type: blob.type });
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('No se pudo parchar duración WebM:', e);
+    }
+    return blob;
+  }
+
+  async function finishRecording() {
     clearInterval(clockTimer);
     $('timer').hidden = true;
     setPlaying(false);
-    const type = (recorder.mimeType || chunks[0]?.type || 'video/webm').split(';')[0];
-    const blob = new Blob(chunks, { type });
+    const durationMs = Math.max(1000, Date.now() - startedAt);
+    const type = (recorder?.mimeType || chunks[0]?.type || 'video/webm').split(';')[0];
+    let blob = new Blob(chunks, { type });
     chunks = [];
     recorder = null;
     if (!blob.size) {
       setState('idle');
       return toast('La grabación quedó vacía. Inténtalo de nuevo.');
     }
+    blob = await fixWebmDuration(blob, durationMs);
     const d = new Date(), p = (n) => String(n).padStart(2, '0');
     const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
     take = {
       blob,
       mimeType: type,
+      durationSec: Math.round(durationMs / 1000),
       fileName: `Teleprompter_${stamp}.${type.includes('mp4') ? 'mp4' : 'webm'}`,
       url: URL.createObjectURL(blob),
       saved: false
@@ -415,7 +447,7 @@
       };
       $('saveStatus').textContent = 'Aún sin guardar.';
     }
-    $('videoInfo').textContent = `${take.fileName} · ${(take.blob.size / 1048576).toFixed(1)} MB`;
+    $('videoInfo').textContent = `${take.fileName} · ${formatTime(take.durationSec)} · ${(take.blob.size / 1048576).toFixed(1)} MB`;
     $('review').hidden = false;
   }
 
