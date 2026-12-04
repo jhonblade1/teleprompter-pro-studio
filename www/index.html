@@ -7,11 +7,11 @@
 <title>Teleprompter Pro Studio</title>
 <style>
   :root {
-    --overlay: .5;
+    --overlay: .52;
     --font: 32px;
     --accent: #ffd60a;
     --rec: #ff3b30;
-    --panel: rgba(14, 14, 18, .86);
+    --panel: rgba(14, 14, 18, .88);
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     --guide: calc(var(--safe-top) + 112px);
@@ -19,16 +19,14 @@
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html, body {
     width: 100%; height: 100vh; height: 100dvh; overflow: hidden;
-    background: #000; color: #fff; font-family: system-ui, Roboto, sans-serif;
+    background: transparent !important; color: #fff; font-family: system-ui, Roboto, sans-serif;
     user-select: none;
   }
   [hidden] { display: none !important; }
-  button { font: inherit; color: inherit; border: 0; cursor: pointer; background: rgba(255,255,255,.14); border-radius: 12px; min-height: 48px; padding: 0 16px; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; background: rgba(20,20,26,.78); border-radius: 12px; min-height: 48px; padding: 0 16px; border: 1px solid rgba(255,255,255,.15); }
   button:disabled { opacity: .4; }
 
   .full { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100dvh; }
-
-  #preview { object-fit: cover; background: #000; }
 
   #prompter { background: rgba(0,0,0,var(--overlay)); overflow: hidden; touch-action: none; direction: ltr; }
   #script {
@@ -36,11 +34,11 @@
     padding: 0 22px;
     font-size: var(--font); font-weight: 600; line-height: 1.45; text-align: center;
     white-space: pre-wrap; overflow-wrap: break-word;
-    text-shadow: 0 2px 4px rgba(0,0,0,.95);
+    text-shadow: 0 2px 5px rgba(0,0,0,.98);
     will-change: transform;
   }
   #textMask { position: absolute; inset: 0; -webkit-mask-image: linear-gradient(transparent calc(var(--guide) - 48px), #000 var(--guide)); mask-image: linear-gradient(transparent calc(var(--guide) - 48px), #000 var(--guide)); }
-  #guide { position: fixed; left: 0; right: 0; top: calc(var(--guide) - 4px); height: 2px; background: var(--accent); opacity: .85; pointer-events: none; }
+  #guide { position: fixed; left: 0; right: 0; top: calc(var(--guide) - 4px); height: 2px; background: var(--accent); opacity: .88; pointer-events: none; }
   #guide::before, #guide::after { content: ""; position: absolute; top: -7px; border: 8px solid transparent; }
   #guide::before { left: 0; border-left-color: var(--accent); }
   #guide::after { right: 0; border-right-color: var(--accent); }
@@ -50,9 +48,9 @@
     display: flex; justify-content: space-between; align-items: center; pointer-events: none;
   }
   header button { pointer-events: auto; min-width: 96px; }
-  #timer { position: fixed; left: 50%; top: calc(var(--safe-top) + 68px); transform: translateX(-50%); background: var(--rec); border-radius: 20px; padding: 2px 12px; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 14px; }
+  #timer { position: fixed; left: 50%; top: calc(var(--safe-top) + 68px); transform: translateX(-50%); background: var(--rec); border-radius: 20px; padding: 3px 14px; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 14px; }
 
-  footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 12px calc(var(--safe-bottom) + 14px); background: linear-gradient(transparent, rgba(0,0,0,.9) 22%); }
+  footer { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 12px calc(var(--safe-bottom) + 14px); background: linear-gradient(transparent, rgba(0,0,0,.9) 24%); }
   #settings { background: var(--panel); border-radius: 16px; padding: 6px 14px; margin-bottom: 10px; }
   .row { display: grid; grid-template-columns: 76px 1fr 52px; align-items: center; gap: 8px; font-size: 13px; min-height: 40px; }
   .row output { text-align: right; font-variant-numeric: tabular-nums; }
@@ -66,23 +64,20 @@
 
   #countdown { display: grid; place-items: center; font-size: 180px; font-weight: 800; pointer-events: none; background: rgba(0,0,0,.45); text-shadow: 0 4px 20px #000; }
 
-  .sheet { z-index: 10; background: #0d0d11; display: flex; flex-direction: column; gap: 10px; padding: calc(var(--safe-top) + 40px) 16px calc(var(--safe-bottom) + 14px); }
+  .sheet { z-index: 10; background: #0d0d11; display: flex; flex-direction: column; gap: 12px; padding: calc(var(--safe-top) + 40px) 16px calc(var(--safe-bottom) + 16px); }
   .sheet h2 { font-size: 20px; }
   textarea { flex: 1; min-height: 0; width: 100%; resize: none; background: #1b1b22; color: #fff; border: 1px solid #333; border-radius: 12px; padding: 14px; font: 18px/1.5 system-ui, sans-serif; user-select: text; }
-  .stats { font-size: 14px; color: #bbb; }
+  .stats { font-size: 14px; color: #bbb; text-align: center; }
   .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .primary { background: var(--accent); color: #000; font-weight: 700; }
-  #playback { flex: 1; min-height: 0; width: 100%; background: #000; border-radius: 12px; }
-  #saveStatus { min-height: 40px; font-size: 14px; text-align: center; }
-  progress { width: 100%; accent-color: var(--accent); }
+  .primary { background: var(--accent); color: #000; font-weight: 700; border: 0; }
+  .card-info { background: #18181f; border: 1px solid #2c2c38; border-radius: 16px; padding: 20px; text-align: center; display: flex; flex-direction: column; gap: 10px; margin: auto 0; }
+  #saveStatus { min-height: 36px; font-size: 14px; text-align: center; color: #4ade80; font-weight: 600; }
 
   #errorBox { z-index: 5; position: fixed; left: 20px; right: 20px; top: 35%; background: var(--panel); border-radius: 16px; padding: 18px; text-align: center; display: flex; flex-direction: column; gap: 12px; }
   #toast { z-index: 20; position: fixed; left: 20px; right: 20px; top: 45%; background: #000e; border-radius: 12px; padding: 12px; text-align: center; font-size: 14px; pointer-events: none; }
 </style>
 </head>
 <body>
-
-<video id="preview" class="full" autoplay muted playsinline></video>
 
 <div id="prompter" class="full"><div id="textMask"><div id="script"></div></div></div>
 <div id="guide"></div>
@@ -97,7 +92,7 @@
   <div id="settings">
     <label class="row">Velocidad <input id="speed" type="range" min="10" max="200" step="1" value="45"> <output id="speedOut"></output></label>
     <label class="row">Letra <input id="size" type="range" min="20" max="56" step="1" value="32"> <output id="sizeOut"></output></label>
-    <label class="row">Fondo <input id="opacity" type="range" min="15" max="92" step="1" value="50"> <output id="opacityOut"></output></label>
+    <label class="row">Fondo <input id="opacity" type="range" min="15" max="92" step="1" value="52"> <output id="opacityOut"></output></label>
   </div>
   <div class="bar">
     <button id="resetBtn"><span>↺</span>Reiniciar</button>
@@ -126,17 +121,19 @@
 </section>
 
 <section id="review" class="full sheet" hidden>
-  <h2>Tu grabación</h2>
-  <video id="playback" controls playsinline></video>
-  <div class="stats" id="videoInfo"></div>
-  <progress id="progress" max="1" value="0" hidden></progress>
+  <h2>Grabación MP4 Nativa Lista</h2>
+  <div class="card-info">
+    <div style="font-size: 46px;">🎬</div>
+    <div id="videoInfo" style="font-size: 16px; font-weight: 700;"></div>
+    <div class="stats">Grabado directamente con el codificador H.264/AAC nativo de tu teléfono. Duración completa garantizada.</div>
+    <button id="playNativeBtn">▶ Reproducir Video Completo</button>
+  </div>
   <div id="saveStatus" role="status"></div>
-  <button id="downloadBtn" class="primary">⬇ Guardar en Descargas</button>
+  <button id="galleryBtn" class="primary">🖼 Guardar en Galería</button>
   <div class="actions">
-    <button id="galleryBtn">🖼 Guardar en Galería</button>
-    <button id="shareBtn">↗ Compartir</button>
-    <button id="closeReviewBtn">Volver</button>
-    <button id="discardBtn">Descartar</button>
+    <button id="downloadBtn">⬇ Guardar en Descargas</button>
+    <button id="shareBtn">↗ Compartir (WhatsApp)</button>
+    <button id="closeReviewBtn" style="grid-column: span 2;">Volver a la Cámara</button>
   </div>
 </section>
 
@@ -147,26 +144,17 @@
   'use strict';
 
   const $ = (id) => document.getElementById(id);
-  const preview = $('preview'), prompter = $('prompter'), scriptEl = $('script'), playback = $('playback');
+  const prompter = $('prompter'), scriptEl = $('script');
+  const NativeCamera = window.Capacitor?.Plugins?.NativeCamera;
 
   const DEFAULT_SCRIPT =
     'Bienvenido a Teleprompter Pro Studio.\n\n' +
     'Toca «Guion» para escribir o pegar tu propio texto.\n\n' +
     'Ajusta la velocidad, el tamaño de la letra y la oscuridad del fondo hasta leer con comodidad.\n\n' +
     'Mira cerca de la línea amarilla para mantener los ojos junto al lente.\n\n' +
-    'Cuando estés listo, presiona el botón rojo. La grabación comienza después de la cuenta regresiva.';
+    'Cuando estés listo, presiona el botón rojo. La grabación nativa comienza después de la cuenta regresiva.';
 
   const WORDS_PER_MINUTE = 140;
-  const CHUNK_BYTES = 512 * 1024;
-  // Priorizar H.264 + AAC para que MediaMuxer nativo construya un MP4 estandar impecable
-  const MIME_CANDIDATES = [
-    'video/mp4;codecs=avc1,mp4a.40.2',
-    'video/mp4;codecs=h264,aac',
-    'video/mp4',
-    'video/webm;codecs=h264,opus',
-    'video/webm;codecs=vp8,opus',
-    'video/webm'
-  ];
 
   const store = {
     get(key, fallback) {
@@ -188,7 +176,6 @@
   }
 
   let position = 0, playing = false, rafId = 0, lastTime = 0, speed = 45;
-
   const maxPosition = () => Math.max(0, scriptEl.offsetHeight - parseFloat(getComputedStyle(scriptEl).lineHeight));
 
   function moveTo(value) {
@@ -251,75 +238,36 @@
     $('editor').hidden = false;
   }
 
-  let stream = null, facing = store.get('facing', 'user'), cameraRequest = 0;
+  let isFrontCamera = store.get('facing', 'user') === 'user';
 
-  function stopCamera() {
-    cameraRequest++;
-    if (stream) stream.getTracks().forEach((t) => t.stop());
-    stream = null;
-    preview.srcObject = null;
-  }
-
-  async function startCamera() {
-    stopCamera();
-    const request = cameraRequest;
+  async function initNativeCamera() {
     $('errorBox').hidden = true;
-    $('recordBtn').disabled = $('flipBtn').disabled = true;
-    try {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error('Este dispositivo no permite usar la cámara.');
-      const media = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      });
-      if (request !== cameraRequest) return media.getTracks().forEach((t) => t.stop());
-      stream = media;
-      preview.srcObject = stream;
-      preview.play().catch(() => {});
-      $('recordBtn').disabled = false;
-    } catch (error) {
-      if (request !== cameraRequest) return;
-      showCameraError(error.name === 'NotAllowedError'
-        ? 'Permite el acceso a la cámara y al micrófono (Ajustes > Apps > Teleprompter Pro Studio > Permisos).'
-        : `No se pudo abrir la cámara: ${error.message}`);
+    if (!NativeCamera) {
+      $('errorText').textContent = 'Plugin nativo de cámara no disponible en navegador.';
+      $('errorBox').hidden = false;
+      return;
     }
-    $('flipBtn').disabled = false;
+    try {
+      await NativeCamera.startPreview({ front: isFrontCamera });
+      $('recordBtn').disabled = false;
+    } catch (err) {
+      $('errorText').textContent = 'Permite el acceso a cámara y micrófono: ' + (err.message || err);
+      $('errorBox').hidden = false;
+    }
   }
 
-  function showCameraError(message) {
-    $('errorText').textContent = message;
-    $('errorBox').hidden = false;
-    $('recordBtn').disabled = true;
-  }
-
-  let state = 'idle', recorder = null, chunks = [], countdownTimer = 0, clockTimer = 0, startedAt = 0;
-  let take = null;
+  let state = 'idle', countdownTimer = 0, clockTimer = 0, startedAt = 0;
+  let lastTake = null;
 
   function setState(value) {
     state = value;
     document.body.classList.toggle('counting', value === 'countdown');
     document.body.classList.toggle('recording', value === 'recording');
     $('editBtn').disabled = $('flipBtn').disabled = value !== 'idle';
-    $('lastBtn').disabled = value !== 'idle' || !take;
-  }
-
-  function createRecorder() {
-    const supported = MIME_CANDIDATES.filter((m) => MediaRecorder.isTypeSupported(m));
-    for (const mimeType of [...supported, '']) {
-      try {
-        const options = { videoBitsPerSecond: 4_500_000, audioBitsPerSecond: 128_000 };
-        if (mimeType) options.mimeType = mimeType;
-        return new MediaRecorder(stream, options);
-      } catch (error) {
-        console.warn('Códec no disponible', mimeType, error);
-      }
-    }
-    throw new Error('No hay un códec de grabación compatible.');
+    $('lastBtn').disabled = value !== 'idle' || !lastTake;
   }
 
   function startCountdown() {
-    if (!stream) return;
-    if (take && !take.saved && !confirm('La grabación anterior no se ha guardado y se perderá. ¿Continuar?')) return;
-    discardTake();
     setPlaying(false);
     if (position >= maxPosition()) moveTo(0);
     setState('countdown');
@@ -340,66 +288,43 @@
     setState('idle');
   }
 
-  function startRecording() {
-    if (!stream) return;
-    chunks = [];
+  async function startRecording() {
     try {
-      recorder = createRecorder();
-    } catch (error) {
-      return toast(error.message);
+      await NativeCamera.startRecording();
+      setState('recording');
+      startedAt = Date.now();
+      $('timer').textContent = '00:00';
+      $('timer').hidden = false;
+      clockTimer = setInterval(() => ($('timer').textContent = formatTime((Date.now() - startedAt) / 1000)), 500);
+      setPlaying(true);
+    } catch (err) {
+      setState('idle');
+      toast('Error al grabar: ' + (err.message || err));
     }
-    recorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) chunks.push(e.data);
-    };
-    recorder.onerror = (e) => {
-      console.error('Recorder error:', e);
-    };
-    recorder.onstop = finishRecording;
-    recorder.start(250);
-    setState('recording');
-    startedAt = Date.now();
-    $('timer').textContent = '00:00';
-    $('timer').hidden = false;
-    clockTimer = setInterval(() => ($('timer').textContent = formatTime((Date.now() - startedAt) / 1000)), 500);
-    setPlaying(true);
   }
 
-  function stopRecording() {
+  async function stopRecording() {
     if (state === 'countdown') return cancelCountdown();
     if (state !== 'recording') return;
     setState('stopping');
     setPlaying(false);
-    if (recorder && recorder.state !== 'inactive') {
-      try { recorder.requestData(); } catch {}
-      recorder.stop();
-    }
-  }
-
-  async function finishRecording() {
     clearInterval(clockTimer);
     $('timer').hidden = true;
-    setPlaying(false);
-    const durationMs = Math.max(1000, Date.now() - startedAt);
-    const type = (recorder?.mimeType || chunks[0]?.type || 'video/mp4').split(';')[0];
-    const blob = new Blob(chunks, { type });
-    chunks = [];
-    recorder = null;
-    if (!blob.size) {
+
+    const durationSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+    try {
+      const info = await NativeCamera.stopRecording();
+      lastTake = {
+        fileName: info.fileName,
+        sizeMB: info.sizeMB,
+        durationSec
+      };
       setState('idle');
-      return toast('La grabación quedó vacía. Inténtalo de nuevo.');
+      openReview();
+    } catch (err) {
+      setState('idle');
+      toast('Error al detener grabación: ' + (err.message || err));
     }
-    const d = new Date(), p = (n) => String(n).padStart(2, '0');
-    const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-    take = {
-      blob,
-      mimeType: 'video/mp4',
-      durationSec: Math.round(durationMs / 1000),
-      fileName: `Teleprompter_${stamp}.mp4`,
-      url: URL.createObjectURL(blob),
-      saved: false
-    };
-    setState('idle');
-    openReview();
   }
 
   function formatTime(seconds) {
@@ -408,105 +333,28 @@
   }
 
   function openReview() {
-    if (!take) return;
-    setPlaying(false);
-    stopCamera();
-    if (playback.src !== take.url) {
-      playback.src = take.url;
-      playback.onloadedmetadata = () => {
-        if (playback.duration === Infinity) {
-          playback.ontimeupdate = () => { playback.ontimeupdate = null; playback.currentTime = 0; };
-          playback.currentTime = 1e9;
-        }
-      };
-      $('saveStatus').textContent = 'Aún sin guardar.';
-    }
-    $('videoInfo').textContent = `${take.fileName} · ${formatTime(take.durationSec)} · ${(take.blob.size / 1048576).toFixed(1)} MB`;
+    if (!lastTake) return;
+    $('videoInfo').textContent = `${lastTake.fileName} · ${formatTime(lastTake.durationSec)} · ${lastTake.sizeMB} MB`;
+    $('saveStatus').textContent = '';
     $('review').hidden = false;
   }
 
   function closeReview() {
-    if (busy) return;
-    playback.pause();
     $('review').hidden = true;
-    startCamera();
   }
 
-  function discardTake() {
-    if (!take) return;
-    playback.removeAttribute('src');
-    playback.load();
-    URL.revokeObjectURL(take.url);
-    take = null;
-    $('lastBtn').disabled = true;
-  }
-
-  const nativeSaver = () => window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins.VideoSaver : null;
-
-  const toBase64 = (blob) => new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
-
-  async function saveNative(plugin, target) {
-    const { id } = await plugin.begin({ fileName: take.fileName, mimeType: take.mimeType, target });
+  async function saveVideo(target) {
+    if (!NativeCamera || !lastTake) return;
+    $('saveStatus').textContent = 'Procesando...';
     try {
-      for (let offset = 0; offset < take.blob.size; offset += CHUNK_BYTES) {
-        const data = await toBase64(take.blob.slice(offset, offset + CHUNK_BYTES));
-        await plugin.append({ id, data });
-        $('progress').value = Math.min(1, (offset + CHUNK_BYTES) / take.blob.size);
-      }
-      await plugin.finish({ id });
-    } catch (error) {
-      await plugin.abort({ id }).catch(() => {});
-      throw error;
-    }
-  }
-
-  async function saveWeb(target) {
-    if (target !== 'downloads') {
-      const file = new File([take.blob], take.fileName, { type: take.mimeType });
-      if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] });
-      throw new Error('Este navegador no permite compartir archivos. Usa Descargas.');
-    }
-    const link = document.createElement('a');
-    link.href = take.url;
-    link.download = take.fileName;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  }
-
-  let busy = false;
-  async function save(target) {
-    if (!take || busy) return;
-    busy = true;
-    const buttons = ['downloadBtn', 'galleryBtn', 'shareBtn', 'closeReviewBtn', 'discardBtn'].map($);
-    buttons.forEach((b) => (b.disabled = true));
-    $('progress').value = 0;
-    $('progress').hidden = false;
-    $('saveStatus').textContent = 'Optimizando y guardando MP4…';
-    try {
-      const plugin = nativeSaver();
-      if (plugin) await saveNative(plugin, target);
-      else await saveWeb(target);
-
-      take.saved = true;
+      await NativeCamera.saveVideo({ target });
       $('saveStatus').textContent = {
-        downloads: plugin ? '✔ MP4 guardado en Descargas con duración completa.' : 'Descarga iniciada.',
-        gallery: plugin ? '✔ MP4 guardado en Galería (Movies/TeleprompterPro).' : 'Enviado al menú de compartir.',
-        share: '✔ MP4 guardado en Galería y listo para compartir.'
+        gallery: '✔ Guardado en Galería (Movies/TeleprompterPro)',
+        downloads: '✔ Guardado en carpeta Descargas',
+        share: '✔ Menú de compartir abierto'
       }[target];
-    } catch (error) {
-      $('saveStatus').textContent = error.name === 'AbortError'
-        ? 'Compartir cancelado.'
-        : `✖ ${error.message || error}. El video sigue aquí: inténtalo de nuevo.`;
-    } finally {
-      busy = false;
-      buttons.forEach((b) => (b.disabled = false));
-      $('progress').hidden = true;
+    } catch (err) {
+      $('saveStatus').textContent = '✖ Error: ' + (err.message || err);
     }
   }
 
@@ -533,11 +381,11 @@
   $('recordBtn').onclick = () => (state === 'idle' ? startCountdown() : stopRecording());
   $('flipBtn').onclick = () => {
     if (state !== 'idle') return;
-    facing = facing === 'user' ? 'environment' : 'user';
-    store.set('facing', facing);
-    startCamera();
+    isFrontCamera = !isFrontCamera;
+    store.set('facing', isFrontCamera ? 'user' : 'environment');
+    initNativeCamera();
   };
-  $('retryBtn').onclick = startCamera;
+  $('retryBtn').onclick = initNativeCamera;
   $('lastBtn').onclick = openReview;
 
   $('editBtn').onclick = openEditor;
@@ -548,29 +396,14 @@
     scriptEl.textContent = text;
     moveTo(0);
     $('editor').hidden = true;
-    toast(store.set('script', text) ? 'Guion guardado' : 'No se pudo guardar el guion de forma permanente');
+    toast(store.set('script', text) ? 'Guion guardado' : 'Error al guardar');
   };
 
-  $('downloadBtn').onclick = () => save('downloads');
-  $('galleryBtn').onclick = () => save('gallery');
-  $('shareBtn').onclick = () => save('share');
+  $('playNativeBtn').onclick = () => NativeCamera?.playLastVideo();
+  $('galleryBtn').onclick = () => saveVideo('gallery');
+  $('downloadBtn').onclick = () => saveVideo('downloads');
+  $('shareBtn').onclick = () => saveVideo('share');
   $('closeReviewBtn').onclick = closeReview;
-  $('discardBtn').onclick = () => {
-    if (!take.saved && !confirm('¿Descartar este video sin guardarlo?')) return;
-    discardTake();
-    closeReview();
-  };
-
-  document.addEventListener('visibilitychange', () => {
-    if (!$('review').hidden) return;
-    if (document.hidden) {
-      if (state !== 'idle') stopRecording();
-      else stopCamera();
-      setPlaying(false);
-    } else if (state === 'idle' && !stream) {
-      startCamera();
-    }
-  });
 
   window.handleAndroidBack = () => {
     if (!$('editor').hidden) { $('editor').hidden = true; return true; }
@@ -579,7 +412,7 @@
     return false;
   };
 
-  startCamera();
+  initNativeCamera();
 })();
 </script>
 </body>
