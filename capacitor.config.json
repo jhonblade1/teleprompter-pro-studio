@@ -1,0 +1,12 @@
+{
+  "appId": "com.teleprompterpro.studio",
+  "appName": "Teleprompter Pro Studio",
+  "webDir": "www",
+  "backgroundColor": "#000000",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
