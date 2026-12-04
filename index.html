@@ -284,32 +284,53 @@
     $('recordBtn').disabled = $('flipBtn').disabled = true;
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Este navegador no permite usar la cámara.');
-      let media;
-      const videoConstraints = {
-        facingMode: { ideal: facing },
-        width: { ideal: 1920 },
-        height: { ideal: 1080 },
-        frameRate: { ideal: 30 }
-      };
-      try {
-        media = await navigator.mediaDevices.getUserMedia({
-          video: videoConstraints,
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-        });
-      } catch (firstError) {
-        // If the microphone is denied or unavailable, keep the camera usable.
-        if (firstError.name === 'NotFoundError' || firstError.name === 'NotReadableError' ||
-            firstError.name === 'OverconstrainedError' || firstError.name === 'NotAllowedError') {
-          media = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
-          toast('Cámara activa sin audio. Habilita el micrófono si deseas grabar con sonido.');
-        } else {
-          throw firstError;
+      let media = null;
+      let lastCameraError = null;
+      let audioEnabled = true;
+      // Try 1080p first; if the camera rejects the requested mode, step down safely.
+      const resolutionProfiles = [
+        { label: '1080p', width: 1920, height: 1080 },
+        { label: '720p', width: 1280, height: 720 },
+        { label: '480p', width: 854, height: 480 }
+      ];
+      for (const profile of resolutionProfiles) {
+        const videoConstraints = {
+          facingMode: { ideal: facing },
+          width: { ideal: profile.width },
+          height: { ideal: profile.height },
+          frameRate: { ideal: 30, max: 30 }
+        };
+        try {
+          media = await navigator.mediaDevices.getUserMedia({
+            video: videoConstraints,
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+          });
+          audioEnabled = true;
+          break;
+        } catch (errorWithAudio) {
+          // Retry this same camera profile without audio before lowering resolution.
+          try {
+            media = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+            audioEnabled = false;
+            break;
+          } catch (cameraError) {
+            lastCameraError = cameraError;
+            if (cameraError.name === 'NotAllowedError' || cameraError.name === 'SecurityError') throw cameraError;
+          }
         }
       }
+      if (!media) throw lastCameraError || new Error('No se encontró una resolución compatible con esta cámara.');
       if (request !== cameraRequest) return media.getTracks().forEach((t) => t.stop());
       stream = media;
       preview.srcObject = stream;
       preview.play().catch(() => {});
+      const activeTrack = stream.getVideoTracks()[0];
+      const activeSettings = activeTrack?.getSettings ? activeTrack.getSettings() : {};
+      const actualWidth = activeSettings.width || 0;
+      const actualHeight = activeSettings.height || 0;
+      const actualResolution = actualWidth && actualHeight ? `${actualWidth}×${actualHeight}` : 'automática';
+      $('saveStatus').textContent = `Cámara lista · ${actualResolution}${audioEnabled ? ' · Audio activado' : ' · Sin micrófono'}`;
+      if (!audioEnabled) toast('Cámara activa sin audio. Revisa los permisos del micrófono si deseas grabar con sonido.');
       $('recordBtn').disabled = false;
     } catch (error) {
       if (request !== cameraRequest) return;

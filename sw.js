@@ -1,5 +1,5 @@
 /* Teleprompter Pro Studio · Service Worker */
-const CACHE_NAME = 'teleprompter-pro-v3';
+const CACHE_NAME = 'teleprompter-pro-v4';
 const APP_SHELL = [
   '/',
   '/index.html',
