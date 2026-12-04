@@ -28,7 +28,6 @@
 
   .full { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; height: 100dvh; }
 
-  /* Sin transformaciones: ni la cámara ni el texto se reflejan. */
   #preview { object-fit: cover; background: #000; }
 
   #prompter { background: rgba(0,0,0,var(--overlay)); overflow: hidden; touch-action: none; direction: ltr; }
@@ -40,7 +39,6 @@
     text-shadow: 0 2px 4px rgba(0,0,0,.95);
     will-change: transform;
   }
-  /* Desvanece el texto que ya pasó por encima de la línea guía. */
   #textMask { position: absolute; inset: 0; -webkit-mask-image: linear-gradient(transparent calc(var(--guide) - 48px), #000 var(--guide)); mask-image: linear-gradient(transparent calc(var(--guide) - 48px), #000 var(--guide)); }
   #guide { position: fixed; left: 0; right: 0; top: calc(var(--guide) - 4px); height: 2px; background: var(--accent); opacity: .85; pointer-events: none; }
   #guide::before, #guide::after { content: ""; position: absolute; top: -7px; border: 8px solid transparent; }
@@ -169,7 +167,6 @@
     'video/webm'
   ];
 
-  // ---------- Persistencia ----------
   const store = {
     get(key, fallback) {
       try { const v = localStorage.getItem('tps.' + key); return v === null ? fallback : v; }
@@ -189,7 +186,6 @@
     toastTimer = setTimeout(() => ($('toast').hidden = true), 3000);
   }
 
-  // ---------- Teleprompter ----------
   let position = 0, playing = false, rafId = 0, lastTime = 0, speed = 45;
 
   const maxPosition = () => Math.max(0, scriptEl.offsetHeight - parseFloat(getComputedStyle(scriptEl).lineHeight));
@@ -201,7 +197,6 @@
 
   function tick(now) {
     if (!playing) return;
-    // Avance basado en tiempo: misma velocidad a 60, 90 o 144 Hz.
     const delta = lastTime ? Math.min((now - lastTime) / 1000, 0.1) : 0;
     lastTime = now;
     moveTo(position + speed * delta);
@@ -217,7 +212,6 @@
     $('playBtn').innerHTML = playing ? '<span>❚❚</span>Pausa' : '<span>▶</span>Texto';
   }
 
-  // Arrastrar con el dedo para reposicionar el texto.
   let dragY = null;
   prompter.addEventListener('pointerdown', (e) => { dragY = e.clientY; prompter.setPointerCapture(e.pointerId); });
   prompter.addEventListener('pointermove', (e) => {
@@ -240,7 +234,6 @@
     update();
   }
 
-  // ---------- Editor ----------
   const countWords = (text) => (text.trim() ? text.trim().split(/\s+/).length : 0);
 
   function updateStats() {
@@ -257,7 +250,6 @@
     $('editor').hidden = false;
   }
 
-  // ---------- Cámara ----------
   let stream = null, facing = store.get('facing', 'user'), cameraRequest = 0;
 
   function stopCamera() {
@@ -278,7 +270,6 @@
         video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
       });
-      // Si mientras tanto se pidió otra cámara, esta se descarta.
       if (request !== cameraRequest) return media.getTracks().forEach((t) => t.stop());
       stream = media;
       preview.srcObject = stream;
@@ -302,10 +293,8 @@
     $('recordBtn').disabled = true;
   }
 
-  // ---------- Grabación ----------
-  // idle -> countdown -> recording -> stopping -> idle
   let state = 'idle', recorder = null, chunks = [], countdownTimer = 0, clockTimer = 0, startedAt = 0;
-  let take = null; // { blob, url, fileName, mimeType, saved }
+  let take = null;
 
   function setState(value) {
     state = value;
@@ -322,7 +311,7 @@
         const options = { videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 128_000 };
         if (mimeType) options.mimeType = mimeType;
         const candidate = new MediaRecorder(stream, options);
-        candidate.start(1000);
+        candidate.start();
         return candidate;
       } catch (error) {
         console.warn('Códec no disponible', mimeType, error);
@@ -412,14 +401,12 @@
     return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
   }
 
-  // ---------- Revisión y guardado ----------
   function openReview() {
     if (!take) return;
     setPlaying(false);
     stopCamera();
     if (playback.src !== take.url) {
       playback.src = take.url;
-      // Los WebM de MediaRecorder no traen duración; este salto obliga a calcularla.
       playback.onloadedmetadata = () => {
         if (playback.duration === Infinity) {
           playback.ontimeupdate = () => { playback.ontimeupdate = null; playback.currentTime = 0; };
@@ -472,7 +459,6 @@
     }
   }
 
-  // Alternativa cuando se prueba en un navegador, fuera del APK.
   async function saveWeb(target) {
     if (target !== 'downloads') {
       const file = new File([take.blob], take.fileName, { type: take.mimeType });
@@ -501,11 +487,11 @@
       if (plugin) await saveNative(plugin, target);
       else await saveWeb(target);
 
-      if (target !== 'share') take.saved = true;
+      take.saved = true;
       $('saveStatus').textContent = {
         downloads: plugin ? '✔ Guardado en la carpeta Descargas.' : 'Descarga iniciada.',
         gallery: plugin ? '✔ Guardado en Galería (Movies/TeleprompterPro).' : 'Enviado al menú de compartir.',
-        share: 'Menú de compartir abierto.'
+        share: '✔ Guardado en Galería y menú de compartir abierto.'
       }[target];
     } catch (error) {
       $('saveStatus').textContent = error.name === 'AbortError'
@@ -518,7 +504,6 @@
     }
   }
 
-  // ---------- Eventos ----------
   bindSlider('speed', (v) => { speed = v; $('speedOut').textContent = v; });
   bindSlider('size', (v) => {
     const ratio = position / (scriptEl.offsetHeight || 1);
@@ -571,16 +556,16 @@
   };
 
   document.addEventListener('visibilitychange', () => {
+    if (!$('review').hidden) return;
     if (document.hidden) {
       if (state !== 'idle') stopRecording();
       else stopCamera();
       setPlaying(false);
-    } else if (state === 'idle' && $('review').hidden && !stream) {
+    } else if (state === 'idle' && !stream) {
       startCamera();
     }
   });
 
-  // Llamada desde MainActivity al pulsar "atrás". true = ya se gestionó.
   window.handleAndroidBack = () => {
     if (!$('editor').hidden) { $('editor').hidden = true; return true; }
     if (!$('review').hidden) { closeReview(); return true; }
