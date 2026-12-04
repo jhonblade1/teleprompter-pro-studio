@@ -287,10 +287,18 @@
       let media = null;
       let lastCameraError = null;
       let audioEnabled = true;
-      // Try 1080p first; if the camera rejects the requested mode, step down safely.
-      const resolutionProfiles = [
+      // WhatsApp-friendly recording: keep the camera orientation and step down
+      // through portrait/landscape profiles, including the 576x1024 reference size.
+      const portrait = window.matchMedia?.('(orientation: portrait)').matches ?? true;
+      const resolutionProfiles = portrait ? [
+        { label: '1080p', width: 1080, height: 1920 },
+        { label: '720p', width: 720, height: 1280 },
+        { label: '576p', width: 576, height: 1024 },
+        { label: '480p', width: 480, height: 854 }
+      ] : [
         { label: '1080p', width: 1920, height: 1080 },
         { label: '720p', width: 1280, height: 720 },
+        { label: '576p', width: 1024, height: 576 },
         { label: '480p', width: 854, height: 480 }
       ];
       for (const profile of resolutionProfiles) {
@@ -298,12 +306,15 @@
           facingMode: { ideal: facing },
           width: { ideal: profile.width },
           height: { ideal: profile.height },
-          frameRate: { ideal: 30, max: 30 }
+          frameRate: { ideal: 25, max: 30 }
         };
         try {
           media = await navigator.mediaDevices.getUserMedia({
             video: videoConstraints,
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+            audio: {
+              echoCancellation: true, noiseSuppression: true, autoGainControl: true,
+              sampleRate: { ideal: 44100 }, channelCount: { ideal: 1 }
+            }
           });
           audioEnabled = true;
           break;
@@ -399,9 +410,14 @@
 
   function chooseRecordingMime() {
     if (!window.MediaRecorder) return '';
+    // Prefer MP4/H.264 + AAC, matching the WhatsApp sample supplied by the user.
+    // Try High, Main and Baseline AVC profiles, then generic MP4.
     const candidates = [
+      'video/mp4;codecs="avc1.64001F,mp4a.40.2"',
+      'video/mp4;codecs="avc1.4D401F,mp4a.40.2"',
       'video/mp4;codecs="avc1.42E01E,mp4a.40.2"',
       'video/mp4',
+      // Last-resort fallback for browsers that cannot record MP4.
       'video/webm;codecs=vp9,opus',
       'video/webm;codecs=vp8,opus',
       'video/webm'
@@ -424,8 +440,15 @@
       const videoTrack = stream.getVideoTracks()[0];
       const settings = videoTrack && videoTrack.getSettings ? videoTrack.getSettings() : {};
       const pixels = (settings.width || 1280) * (settings.height || 720);
-      const videoBitrate = pixels >= 1920 * 1080 ? 5_000_000 : pixels >= 1280 * 720 ? 3_500_000 : 2_000_000;
-      const options = recordingMime ? { mimeType: recordingMime, videoBitsPerSecond: videoBitrate, audioBitsPerSecond: 128_000 } : { videoBitsPerSecond: videoBitrate, audioBitsPerSecond: 128_000 };
+      // Balanced bitrates for mobile sharing; avoid unnecessarily huge WhatsApp files.
+      const videoBitrate = pixels >= 1920 * 1080 ? 4_500_000
+        : pixels >= 1280 * 720 ? 2_500_000
+        : pixels >= 576 * 1024 ? 1_500_000
+        : 900_000;
+      const audioBitrate = 128_000;
+      const options = recordingMime
+        ? { mimeType: recordingMime, videoBitsPerSecond: videoBitrate, audioBitsPerSecond: audioBitrate }
+        : { videoBitsPerSecond: videoBitrate, audioBitsPerSecond: audioBitrate };
       mediaRecorder = new MediaRecorder(stream, options);
       recordingChunks = [];
       mediaRecorder.ondataavailable = (event) => {
