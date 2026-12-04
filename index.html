@@ -134,12 +134,12 @@
 
 <section id="review" class="full sheet" hidden>
   <h2>Tu grabación</h2>
-  <video id="playback" controls playsinline></video>
+  <video id="playback" controls playsinline preload="metadata"></video>
   <div class="stats" id="videoInfo"></div>
   <div id="saveStatus" role="status"></div>
-  <button id="downloadBtn" class="primary">⬇ Descargar en el Teléfono</button>
+  <button id="downloadBtn" class="primary">⬇ Guardar video en el teléfono</button>
   <div class="actions">
-    <button id="shareBtn">↗ Compartir / Galería</button>
+    <button id="shareBtn">↗ Compartir en WhatsApp</button>
     <button id="closeReviewBtn">Volver a Cámara</button>
     <button id="discardBtn" style="grid-column: span 2;">Descartar</button>
   </div>
@@ -153,7 +153,9 @@
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      navigator.serviceWorker.register('/sw.js').then((registration) => {
+        registration.update().catch(() => {});
+      }).catch(() => {});
     });
   }
 
@@ -183,14 +185,6 @@
     'Cuando estés listo, presiona el botón rojo. La grabación comienza después de la cuenta regresiva.';
 
   const WORDS_PER_MINUTE = 140;
-  const MIME_CANDIDATES = [
-    'video/mp4;codecs=avc1,mp4a.40.2',
-    'video/mp4;codecs=h264,aac',
-    'video/mp4',
-    'video/webm;codecs=h264,opus',
-    'video/webm;codecs=vp8,opus',
-    'video/webm'
-  ];
 
   const store = {
     get(key, fallback) {
@@ -290,10 +284,28 @@
     $('recordBtn').disabled = $('flipBtn').disabled = true;
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Este navegador no permite usar la cámara.');
-      const media = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      });
+      let media;
+      const videoConstraints = {
+        facingMode: { ideal: facing },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+        frameRate: { ideal: 30 }
+      };
+      try {
+        media = await navigator.mediaDevices.getUserMedia({
+          video: videoConstraints,
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+      } catch (firstError) {
+        // If the microphone is denied or unavailable, keep the camera usable.
+        if (firstError.name === 'NotFoundError' || firstError.name === 'NotReadableError' ||
+            firstError.name === 'OverconstrainedError' || firstError.name === 'NotAllowedError') {
+          media = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+          toast('Cámara activa sin audio. Habilita el micrófono si deseas grabar con sonido.');
+        } else {
+          throw firstError;
+        }
+      }
       if (request !== cameraRequest) return media.getTracks().forEach((t) => t.stop());
       stream = media;
       preview.srcObject = stream;
@@ -314,8 +326,23 @@
     $('recordBtn').disabled = true;
   }
 
-  let state = 'idle', recorder = null, chunks = [], countdownTimer = 0, clockTimer = 0, startedAt = 0;
+  let state = 'idle', countdownTimer = 0, clockTimer = 0, startedAt = 0;
   let take = null;
+  let mediaRecorder = null, recordingChunks = [];
+  let recordingMime = '';
+  let wakeLock = null;
+
+  async function acquireWakeLock() {
+    try {
+      if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+    } catch (error) { console.debug('Wake Lock no disponible:', error); }
+  }
+
+  async function releaseWakeLock() {
+    try { if (wakeLock) await wakeLock.release(); } catch {}
+    wakeLock = null;
+  }
+
 
   function setState(value) {
     state = value;
@@ -323,20 +350,6 @@
     document.body.classList.toggle('recording', value === 'recording');
     $('editBtn').disabled = $('flipBtn').disabled = value !== 'idle';
     $('lastBtn').disabled = value !== 'idle' || !take;
-  }
-
-  function createRecorder() {
-    const supported = MIME_CANDIDATES.filter((m) => MediaRecorder.isTypeSupported(m));
-    for (const mimeType of [...supported, '']) {
-      try {
-        const options = { videoBitsPerSecond: 4_500_000, audioBitsPerSecond: 128_000 };
-        if (mimeType) options.mimeType = mimeType;
-        return new MediaRecorder(stream, options);
-      } catch (error) {
-        console.warn('Códec no disponible', mimeType, error);
-      }
-    }
-    throw new Error('No hay un códec de grabación compatible.');
   }
 
   function startCountdown() {
@@ -363,87 +376,111 @@
     setState('idle');
   }
 
-  function startRecording() {
-    if (!stream) return;
-    chunks = [];
-    try {
-      recorder = createRecorder();
-    } catch (error) {
-      return toast(error.message);
-    }
-    recorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) chunks.push(e.data);
-    };
-    recorder.onstop = finishRecording;
-    recorder.start(250);
-    setState('recording');
-    startedAt = Date.now();
-    $('timer').textContent = '00:00';
-    $('timer').hidden = false;
-    clockTimer = setInterval(() => ($('timer').textContent = formatTime((Date.now() - startedAt) / 1000)), 500);
-    setPlaying(true);
+  function chooseRecordingMime() {
+    if (!window.MediaRecorder) return '';
+    const candidates = [
+      'video/mp4;codecs="avc1.42E01E,mp4a.40.2"',
+      'video/mp4',
+      'video/webm;codecs=vp9,opus',
+      'video/webm;codecs=vp8,opus',
+      'video/webm'
+    ];
+    return candidates.find(type => {
+      try { return MediaRecorder.isTypeSupported(type); }
+      catch { return false; }
+    }) || '';
   }
 
-  function stopRecording() {
+  async function startRecording() {
+    if (!stream) return;
+    if (!window.MediaRecorder) {
+      toast('Este navegador no ofrece grabación compatible. Abre la app en Chrome actualizado.');
+      return;
+    }
+
+    try {
+      recordingMime = chooseRecordingMime();
+      const videoTrack = stream.getVideoTracks()[0];
+      const settings = videoTrack && videoTrack.getSettings ? videoTrack.getSettings() : {};
+      const pixels = (settings.width || 1280) * (settings.height || 720);
+      const videoBitrate = pixels >= 1920 * 1080 ? 5_000_000 : pixels >= 1280 * 720 ? 3_500_000 : 2_000_000;
+      const options = recordingMime ? { mimeType: recordingMime, videoBitsPerSecond: videoBitrate, audioBitsPerSecond: 128_000 } : { videoBitsPerSecond: videoBitrate, audioBitsPerSecond: 128_000 };
+      mediaRecorder = new MediaRecorder(stream, options);
+      recordingChunks = [];
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) recordingChunks.push(event.data);
+      };
+      mediaRecorder.onerror = (event) => {
+        console.error('MediaRecorder:', event.error || event);
+        toast('Error durante la grabación. Comprueba los permisos y el espacio disponible.');
+      };
+      mediaRecorder.onstop = () => {
+        const actualType = mediaRecorder.mimeType || recordingMime || 'video/webm';
+        releaseWakeLock();
+        const mimeType = actualType.split(';')[0].toLowerCase();
+        const extension = mimeType.includes('mp4') ? 'mp4' : 'webm';
+        const blob = new Blob(recordingChunks, { type: mimeType });
+        recordingChunks = [];
+        if (!blob.size) {
+          setState('idle');
+          toast('No se pudo crear el archivo. Vuelve a intentar.');
+          return;
+        }
+        const d = new Date(), p = (n) => String(n).padStart(2, '0');
+        const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+        take = {
+          blob,
+          mimeType,
+          durationSec: Math.max(1, Math.round((Date.now() - startedAt) / 1000)),
+          fileName: `Teleprompter_${stamp}.${extension}`,
+          url: URL.createObjectURL(blob),
+          saved: false
+        };
+        mediaRecorder = null;
+        setState('idle');
+        openReview();
+      };
+
+      mediaRecorder.start(2000);
+      acquireWakeLock();
+      setState('recording');
+      startedAt = Date.now();
+      $('timer').textContent = '00:00';
+      $('timer').hidden = false;
+      clockTimer = setInterval(() => ($('timer').textContent = formatTime((Date.now() - startedAt) / 1000)), 500);
+      setPlaying(true);
+      const selected = mediaRecorder.mimeType || recordingMime || 'formato automático';
+      $('saveStatus').textContent = `Grabación activa · ${selected}`;
+    } catch (error) {
+      console.error(error);
+      mediaRecorder = null;
+      releaseWakeLock();
+      setState('idle');
+      toast('No se pudo iniciar la grabación: ' + error.message);
+    }
+  }
+
+  async function stopRecording() {
     if (state === 'countdown') return cancelCountdown();
     if (state !== 'recording') return;
     setState('stopping');
     setPlaying(false);
-    if (recorder && recorder.state !== 'inactive') {
-      try { recorder.requestData(); } catch {}
-      recorder.stop();
-    }
-  }
-
-  async function fixWebmDuration(blob, durationMs) {
-    if (!blob.type.includes('webm')) return blob;
-    try {
-      const buffer = await blob.arrayBuffer();
-      const view = new DataView(buffer);
-      const bytes = new Uint8Array(buffer);
-      for (let i = 0; i < Math.min(bytes.length - 12, 4096); i++) {
-        if (bytes[i] === 0x44 && bytes[i + 1] === 0x89) {
-          const sizeByte = bytes[i + 2];
-          if (sizeByte === 0x88) {
-            view.setFloat64(i + 3, durationMs, false);
-            return new Blob([buffer], { type: blob.type });
-          } else if (sizeByte === 0x84) {
-            view.setFloat32(i + 3, durationMs, false);
-            return new Blob([buffer], { type: blob.type });
-          }
-        }
-      }
-    } catch {}
-    return blob;
-  }
-
-  async function finishRecording() {
     clearInterval(clockTimer);
     $('timer').hidden = true;
-    setPlaying(false);
-    const durationMs = Math.max(1000, Date.now() - startedAt);
-    const type = (recorder?.mimeType || chunks[0]?.type || 'video/mp4').split(';')[0];
-    let blob = new Blob(chunks, { type });
-    chunks = [];
-    recorder = null;
-    if (!blob.size) {
+    toast('Finalizando y preparando el video…');
+    try {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+      } else {
+        releaseWakeLock();
+        setState('idle');
+        toast('No se encontró una grabación activa.');
+      }
+    } catch (error) {
+      console.error(error);
       setState('idle');
-      return toast('La grabación quedó vacía. Inténtalo de nuevo.');
+      toast('No se pudo finalizar el video: ' + error.message);
     }
-    blob = await fixWebmDuration(blob, durationMs);
-    const d = new Date(), p = (n) => String(n).padStart(2, '0');
-    const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-    const ext = type.includes('mp4') ? 'mp4' : 'webm';
-    take = {
-      blob,
-      mimeType: type,
-      durationSec: Math.round(durationMs / 1000),
-      fileName: `Teleprompter_${stamp}.${ext}`,
-      url: URL.createObjectURL(blob),
-      saved: false
-    };
-    setState('idle');
-    openReview();
   }
 
   function formatTime(seconds) {
@@ -457,13 +494,7 @@
     stopCamera();
     if (playback.src !== take.url) {
       playback.src = take.url;
-      playback.onloadedmetadata = () => {
-        if (playback.duration === Infinity) {
-          playback.ontimeupdate = () => { playback.ontimeupdate = null; playback.currentTime = 0; };
-          playback.currentTime = 1e9;
-        }
-      };
-      $('saveStatus').textContent = '';
+      $('saveStatus').textContent = `Video listo · ${(take.blob.size / 1048576).toFixed(1)} MB · ${take.mimeType}`;
     }
     $('videoInfo').textContent = `${take.fileName} · ${formatTime(take.durationSec)} · ${(take.blob.size / 1048576).toFixed(1)} MB`;
     $('review').hidden = false;
@@ -486,29 +517,46 @@
 
   $('downloadBtn').onclick = () => {
     if (!take) return;
-    const link = document.createElement('a');
-    link.href = take.url;
-    link.download = take.fileName;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    take.saved = true;
-    $('saveStatus').textContent = '✔ Descarga iniciada en tu teléfono.';
+    try {
+      const url = URL.createObjectURL(take.blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = take.fileName;
+      link.rel = 'noopener';
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      take.saved = true;
+      $('saveStatus').textContent = 'Descarga solicitada. Revisa la carpeta Descargas del teléfono y adjunta ese archivo en WhatsApp.';
+    } catch (error) {
+      toast('El navegador bloqueó la descarga. Mantén pulsado el video y usa Guardar/Descargar.');
+    }
   };
 
   $('shareBtn').onclick = async () => {
     if (!take) return;
-    const file = new File([take.blob], take.fileName, { type: take.mimeType });
-    if (navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: 'Exposición' });
-        take.saved = true;
-        $('saveStatus').textContent = '✔ Compartido correctamente.';
-      } catch (err) {
-        if (err.name !== 'AbortError') toast('No se pudo compartir: ' + err.message);
+    try {
+      if (!window.isSecureContext) throw new Error('Abre la aplicación desde una dirección HTTPS para habilitar el uso compartido seguro.');
+      if (typeof File === 'undefined' || !navigator.share) {
+        $('saveStatus').textContent = 'Este navegador no permite compartir directamente. Guarda el video y adjúntalo desde Descargas.';
+        $('downloadBtn').click();
+        return;
       }
-    } else {
-      $('downloadBtn').click();
+      const file = new File([take.blob], take.fileName, { type: take.mimeType });
+      if (navigator.canShare && !navigator.canShare({ files: [file] })) {
+        $('saveStatus').textContent = 'El navegador no admite compartir este formato directamente. Guarda el video y adjúntalo desde Descargas.';
+        $('downloadBtn').click();
+        return;
+      }
+      await navigator.share({ files: [file], title: 'Video de Teleprompter Pro Studio' });
+      take.saved = true;
+      $('saveStatus').textContent = 'Se abrió el menú para compartir. Selecciona WhatsApp u otra aplicación.';
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      $('saveStatus').textContent = 'No se pudo compartir directamente. Usa Guardar video y adjúntalo desde Descargas.';
+      toast(err.message || 'No se pudo compartir el video.');
     }
   };
 
