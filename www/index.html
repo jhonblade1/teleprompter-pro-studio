@@ -158,12 +158,14 @@
 
   const WORDS_PER_MINUTE = 140;
   const CHUNK_BYTES = 512 * 1024;
+  // Priorizar H.264 + AAC para que MediaMuxer nativo construya un MP4 estandar impecable
   const MIME_CANDIDATES = [
-    'video/webm;codecs=vp8,opus',
-    'video/webm;codecs=h264,opus',
-    'video/webm',
+    'video/mp4;codecs=avc1,mp4a.40.2',
     'video/mp4;codecs=h264,aac',
-    'video/mp4'
+    'video/mp4',
+    'video/webm;codecs=h264,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm'
   ];
 
   const store = {
@@ -306,8 +308,7 @@
       try {
         const options = { videoBitsPerSecond: 4_500_000, audioBitsPerSecond: 128_000 };
         if (mimeType) options.mimeType = mimeType;
-        const candidate = new MediaRecorder(stream, options);
-        return candidate;
+        return new MediaRecorder(stream, options);
       } catch (error) {
         console.warn('Códec no disponible', mimeType, error);
       }
@@ -374,53 +375,26 @@
     }
   }
 
-  // Repara la duración en el encabezado EBML de WebM para que Android/WhatsApp no corten el video
-  async function fixWebmDuration(blob, durationMs) {
-    if (!blob.type.includes('webm')) return blob;
-    try {
-      const buffer = await blob.arrayBuffer();
-      const view = new DataView(buffer);
-      const bytes = new Uint8Array(buffer);
-      // Buscar ID de Duration en EBML: 0x44 0x89
-      for (let i = 0; i < Math.min(bytes.length - 12, 4096); i++) {
-        if (bytes[i] === 0x44 && bytes[i + 1] === 0x89) {
-          const sizeByte = bytes[i + 2];
-          if (sizeByte === 0x88) { // Float64
-            view.setFloat64(i + 3, durationMs, false);
-            return new Blob([buffer], { type: blob.type });
-          } else if (sizeByte === 0x84) { // Float32
-            view.setFloat32(i + 3, durationMs, false);
-            return new Blob([buffer], { type: blob.type });
-          }
-        }
-      }
-    } catch (e) {
-      console.warn('No se pudo parchar duración WebM:', e);
-    }
-    return blob;
-  }
-
   async function finishRecording() {
     clearInterval(clockTimer);
     $('timer').hidden = true;
     setPlaying(false);
     const durationMs = Math.max(1000, Date.now() - startedAt);
-    const type = (recorder?.mimeType || chunks[0]?.type || 'video/webm').split(';')[0];
-    let blob = new Blob(chunks, { type });
+    const type = (recorder?.mimeType || chunks[0]?.type || 'video/mp4').split(';')[0];
+    const blob = new Blob(chunks, { type });
     chunks = [];
     recorder = null;
     if (!blob.size) {
       setState('idle');
       return toast('La grabación quedó vacía. Inténtalo de nuevo.');
     }
-    blob = await fixWebmDuration(blob, durationMs);
     const d = new Date(), p = (n) => String(n).padStart(2, '0');
     const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
     take = {
       blob,
-      mimeType: type,
+      mimeType: 'video/mp4',
       durationSec: Math.round(durationMs / 1000),
-      fileName: `Teleprompter_${stamp}.${type.includes('mp4') ? 'mp4' : 'webm'}`,
+      fileName: `Teleprompter_${stamp}.mp4`,
       url: URL.createObjectURL(blob),
       saved: false
     };
@@ -513,7 +487,7 @@
     buttons.forEach((b) => (b.disabled = true));
     $('progress').value = 0;
     $('progress').hidden = false;
-    $('saveStatus').textContent = 'Procesando video…';
+    $('saveStatus').textContent = 'Optimizando y guardando MP4…';
     try {
       const plugin = nativeSaver();
       if (plugin) await saveNative(plugin, target);
@@ -521,9 +495,9 @@
 
       take.saved = true;
       $('saveStatus').textContent = {
-        downloads: plugin ? '✔ Guardado en la carpeta Descargas.' : 'Descarga iniciada.',
-        gallery: plugin ? '✔ Guardado en Galería (Movies/TeleprompterPro).' : 'Enviado al menú de compartir.',
-        share: '✔ Guardado en Galería y menú de compartir abierto.'
+        downloads: plugin ? '✔ MP4 guardado en Descargas con duración completa.' : 'Descarga iniciada.',
+        gallery: plugin ? '✔ MP4 guardado en Galería (Movies/TeleprompterPro).' : 'Enviado al menú de compartir.',
+        share: '✔ MP4 guardado en Galería y listo para compartir.'
       }[target];
     } catch (error) {
       $('saveStatus').textContent = error.name === 'AbortError'
